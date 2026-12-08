@@ -279,24 +279,85 @@ export default function Chat({ token, eu, onIesire }) {
   )
 }
 
+const EMAIL = /^[^\s@,;]+@[^\s@,;]+$/
+
+const TIPURI = [
+  {
+    tip: 'privata',
+    eticheta: 'Privată',
+    icon: (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
+      </>
+    ),
+  },
+  {
+    tip: 'grup',
+    eticheta: 'Grup',
+    icon: (
+      <>
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20v-.5A5.5 5.5 0 0 1 8 14h2a5.5 5.5 0 0 1 5.5 5.5v.5" />
+        <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
+        <path d="M18 14.2a5.5 5.5 0 0 1 3.5 5.3v.5" />
+      </>
+    ),
+  },
+]
+
+// Designul ConversatieNoua.dc.html: privata = un email; grup = nume + membri ca etichete (Enter adauga, Backspace scoate)
 function ConversatieNoua({ api, onCreata, onAnuleaza }) {
+  const [tip, setTip] = useState('privata')
+  const [email, setEmail] = useState('')
   const [nume, setNume] = useState('')
-  const [membri, setMembri] = useState('')
+  const [membri, setMembri] = useState([])
+  const [text, setText] = useState('')
   const [eroare, setEroare] = useState(null)
   const [seTrimite, setSeTrimite] = useState(false)
 
+  // adauga emailurile scrise in camp (si cele lipite cu virgula); intoarce lista noua sau null daca unul e invalid
+  function adauga() {
+    const noi = text.split(/[\s,;]+/).map((x) => x.toLowerCase()).filter(Boolean)
+    const gresit = noi.find((x) => !EMAIL.test(x))
+    if (gresit) {
+      setEroare(`Email invalid: ${gresit}`)
+      return null
+    }
+    const lista = [...new Set([...membri, ...noi])]
+    setMembri(lista)
+    setText('')
+    setEroare(null)
+    return lista
+  }
+
+  function laTasta(e) {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault() // Enter nu trimite formularul, doar adauga emailul
+      adauga()
+    } else if (e.key === 'Backspace' && !text && membri.length) {
+      setMembri(membri.slice(0, -1))
+    }
+  }
+
   async function creeaza(e) {
     e.preventDefault()
-    const emailuri = membri.split(',').map((x) => x.trim()).filter(Boolean)
-    if (emailuri.length === 0) {
-      setEroare('Adaugă cel puțin un membru.')
-      return
+    let cerere
+    if (tip === 'privata') {
+      if (!email.trim()) return setEroare('Scrie emailul persoanei.')
+      cerere = { nume: null, membri: [email.trim()] }
+    } else {
+      if (!nume.trim()) return setEroare('Dă un nume grupului.')
+      const lista = adauga() // si emailul ramas scris in camp
+      if (!lista) return
+      if (lista.length === 0) return setEroare('Adaugă cel puțin un membru.')
+      cerere = { nume: nume.trim(), membri: lista }
     }
     setEroare(null)
     setSeTrimite(true)
     try {
-      // regulile (privata = exact 2 membri, emailuri existente) le verifica backend-ul
-      onCreata(await api('/api/conversatii', { nume: nume.trim() || null, membri: emailuri }))
+      // regulile (emailuri existente, cel putin un alt membru) le verifica backend-ul
+      onCreata(await api('/api/conversatii', cerere))
     } catch (err) {
       setEroare(mesajEroare(err))
       setSeTrimite(false)
@@ -305,16 +366,56 @@ function ConversatieNoua({ api, onCreata, onAnuleaza }) {
 
   return (
     <div className="formular-nou-loc">
-      <form className="formular-nou" onSubmit={creeaza}>
+      <form className="formular-nou" onSubmit={creeaza} noValidate>
         <h2>Conversație nouă</h2>
-        <p>Fără nume e o conversație privată cu o singură persoană. Cu nume devine grup.</p>
-        <label htmlFor="nume">Nume grup (opțional)</label>
-        <input id="nume" type="text" autoComplete="off" maxLength={100} placeholder="de exemplu Proiect Web"
-               value={nume} onChange={(e) => setNume(e.target.value)} />
-        <label htmlFor="membri">Membri</label>
-        <input id="membri" type="text" autoComplete="off" placeholder="mihai@chatapp.ro, admin@chatapp.ro"
-               aria-describedby="membri-ajutor" value={membri} onChange={(e) => setMembri(e.target.value)} />
-        <span id="membri-ajutor" className="ajutor">Emailuri separate prin virgulă. Tu ești adăugat automat.</span>
+        <p>Alege cu cine vorbești. Tu ești adăugat automat.</p>
+
+        <div className="tip-conversatie" role="group" aria-label="Tip conversație">
+          {TIPURI.map((t) => (
+            <button key={t.tip} type="button" aria-pressed={tip === t.tip}
+                    onClick={() => { setTip(t.tip); setEroare(null) }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{t.icon}</svg>
+              {t.eticheta}
+            </button>
+          ))}
+        </div>
+
+        {tip === 'privata' ? (
+          <>
+            <label htmlFor="cu-cine">Cu cine vorbești?</label>
+            <input id="cu-cine" type="email" autoComplete="off" placeholder="mihai@chatapp.ro"
+                   aria-describedby="cu-cine-ajutor" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <span id="cu-cine-ajutor" className="ajutor">Emailul persoanei cu care începi conversația.</span>
+          </>
+        ) : (
+          <>
+            <label htmlFor="nume-grup">Nume grup</label>
+            <input id="nume-grup" type="text" autoComplete="off" maxLength={100} placeholder="de exemplu Proiect Web"
+                   value={nume} onChange={(e) => setNume(e.target.value)} />
+
+            <label htmlFor="membri">Membri</label>
+            <div className="membri-camp">
+              {membri.map((m) => (
+                <span key={m} className="eticheta-membru">
+                  {m}
+                  <button type="button" aria-label={`Elimină ${m}`}
+                          onClick={() => setMembri(membri.filter((x) => x !== m))}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"
+                         strokeLinecap="round" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6 6 18" />
+                    </svg>
+                  </button>
+                </span>
+              ))}
+              <input id="membri" type="text" inputMode="email" autoComplete="off"
+                     placeholder={membri.length ? 'Încă un email…' : 'mihai@chatapp.ro'} aria-describedby="membri-ajutor"
+                     value={text} onChange={(e) => setText(e.target.value)} onKeyDown={laTasta} />
+            </div>
+            <span id="membri-ajutor" className="ajutor">Scrie un email și apasă Enter. Poți adăuga oricâți membri.</span>
+          </>
+        )}
+
         {eroare && <p className="eroare" role="alert">{eroare}</p>}
         <div className="formular-actiuni">
           <button type="button" className="buton-secundar" onClick={onAnuleaza}>Anulează</button>

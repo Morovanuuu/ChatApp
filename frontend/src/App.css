@@ -14,26 +14,102 @@
   margin-bottom: 24px;
 }
 
-/* Formularul de login; chatul are stilurile lui in Chat.css */
-.card form {
+/* Ecranul de login (designul Login.dc.html); chatul are stilurile lui in Chat.css */
+.login {
+  width: 100%;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+}
+
+.login-antet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-antet h1 {
+  margin: 4px 0 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.login-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.login .card {
+  max-width: 400px;
+  margin: 0;
+  padding: 32px;
   display: flex;
   flex-direction: column;
   text-align: left;
 }
 
-.card label {
-  margin: 12px 0 4px;
+.login label {
+  margin: 16px 0 4px;
   font-size: 15px;
+  font-weight: 600;
   color: var(--text-h);
 }
 
-.card input {
+.login label:first-child {
+  margin-top: 0;
+}
+
+.login input {
   font: inherit;
-  padding: 10px 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  box-sizing: border-box;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
   color: var(--text-h);
+}
+
+/* butonul cu ochi sta peste capatul din dreapta al campului */
+.parola {
+  position: relative;
+  display: flex;
+}
+
+.parola input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 48px;
+}
+
+.card .parola-ochi {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--text);
+}
+
+.card .login-trimite {
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 input:focus-visible,
@@ -54,8 +130,7 @@ button:focus-visible {
 }
 
 .card button:disabled {
-  opacity: 0.6;
-  cursor: wait;
+  cursor: wait; /* fara opacitate: textul alb ar avea contrast prea mic */
 }
 
 .eroare {

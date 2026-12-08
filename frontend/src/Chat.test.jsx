@@ -1,39 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import Chat from './Chat'
+import { act, fireEvent, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { ADMIN, ANA, MIHAI, deschideChat, mesaj } from './test/chatFals'
 import { emiteSse, sursaActiva } from './test/eventSourceFals'
-import { clientActiv, emite } from './test/stompFals'
-
-const ADMIN = { id: 1, nume: 'Admin ChatApp', email: 'admin@chatapp.ro' }
-const ANA = { id: 2, nume: 'Ana Popescu', email: 'ana@chatapp.ro' }
-const MIHAI = { id: 3, nume: 'Mihai Ionescu', email: 'mihai@chatapp.ro' }
-const PRIVATA = { id: 1, nume: null, membri: [ANA, MIHAI], creatLa: '2026-12-08T10:00:00' }
-const GRUP = { id: 2, nume: 'Proiect', membri: [ADMIN, ANA, MIHAI], creatLa: '2026-12-08T09:00:00' }
-
-const mesaj = (id, conversatieId, autor, continut) =>
-  ({ id, conversatieId, autor, continut, trimisLa: '2026-12-08T10:05:00' })
-
-/** fetch fals: raspunde din tabela de rute, ca backend-ul. */
-function mockFetch(rute = {
-  '/api/conversatii': [PRIVATA, GRUP],
-  '/api/conversatii/1/mesaje': [mesaj(10, 1, MIHAI, 'Salut, Ana!')],
-}) {
-  const fetch = vi.fn(async (url) => rute[url] === undefined
-    ? { ok: false, status: 404, json: async () => ({ detail: 'Conversatia nu exista' }) }
-    : { ok: true, status: 200, json: async () => rute[url] })
-  vi.stubGlobal('fetch', fetch)
-  return fetch
-}
-
-/** Ana logata, conversatia privata deschisa, STOMP conectat si abonat. */
-async function deschideChat() {
-  const fetch = mockFetch()
-  const onIesire = vi.fn()
-  const pagina = render(<Chat token="tok" eu={ANA} onIesire={onIesire} />)
-  await screen.findByText('Salut, Ana!')
-  await waitFor(() => expect(clientActiv().abonari.has('/user/queue/erori')).toBe(true))
-  return { ...pagina, fetch, onIesire, client: clientActiv() }
-}
+import { emite } from './test/stompFals'
 
 describe('Chat in timp real', () => {
   it('incarca datele prin REST si se conecteaza la STOMP cu tokenul', async () => {
