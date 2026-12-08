@@ -8,6 +8,7 @@ export default defineConfig({
     // Cererile /api ajung la Spring Boot: acelasi origin pentru browser, deci fara CORS
     proxy: {
       '/api': 'http://localhost:8080',
+      '/ws': { target: 'ws://localhost:8080', ws: true }, // STOMP (mesaje in timp real)
     },
   },
 })

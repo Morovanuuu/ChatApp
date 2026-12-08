@@ -3,12 +3,14 @@ package backend.chat;
 import backend.chat.ChatController.ConversatieDto;
 import backend.chat.ChatController.MesajDto;
 import backend.chat.ChatController.UtilizatorDto;
+import backend.chat.Notificari.Notificare;
 import backend.model.Conversatie;
 import backend.model.Mesaj;
 import backend.model.Utilizator;
 import backend.repository.ConversatieRepository;
 import backend.repository.MesajRepository;
 import backend.repository.UtilizatorRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,11 +32,14 @@ public class ChatService {
     private final ConversatieRepository conversatii;
     private final MesajRepository mesaje;
     private final UtilizatorRepository utilizatori;
+    private final ApplicationEventPublisher evenimente;
 
-    public ChatService(ConversatieRepository conversatii, MesajRepository mesaje, UtilizatorRepository utilizatori) {
+    public ChatService(ConversatieRepository conversatii, MesajRepository mesaje, UtilizatorRepository utilizatori,
+                       ApplicationEventPublisher evenimente) {
         this.conversatii = conversatii;
         this.mesaje = mesaje;
         this.utilizatori = utilizatori;
+        this.evenimente = evenimente;
     }
 
     @Transactional(readOnly = true)
@@ -61,7 +66,9 @@ public class ChatService {
         // shortcut: doua conversatii private intre aceleasi persoane sunt permise; daca deranjeaza, se intoarce cea existenta
         Conversatie c = new Conversatie(privata ? null : nume.trim());
         c.getMembri().addAll(membri);
-        return dto(conversatii.save(c));
+        ConversatieDto dto = dto(conversatii.save(c));
+        notifica(membri, "/queue/conversatii", dto);
+        return dto;
     }
 
     // shortcut: intoarce tot istoricul; cand conversatiile cresc, se trece la paginare (Pageable)
@@ -73,8 +80,15 @@ public class ChatService {
 
     public MesajDto trimite(String email, Long conversatieId, String continut) {
         verificaMembru(email, conversatieId);
-        Mesaj m = new Mesaj(conversatii.getReferenceById(conversatieId), utilizator(email), continut.trim());
-        return dto(mesaje.save(m));
+        Conversatie c = conversatii.getReferenceById(conversatieId);
+        MesajDto dto = dto(mesaje.save(new Mesaj(c, utilizator(email), continut.trim())));
+        notifica(c.getMembri(), "/queue/mesaje", dto);
+        return dto;
+    }
+
+    /** Si autorul primeste notificarea: are conversatia deschisa si in alte tab-uri. Trimisa dupa commit (Notificari). */
+    private void notifica(Set<Utilizator> membri, String coada, Object continut) {
+        evenimente.publishEvent(new Notificare(membri.stream().map(Utilizator::getEmail).toList(), coada, continut));
     }
 
     /** 404 si cand conversatia exista, dar nu esti membru: nu aflam ce id-uri exista. */
@@ -104,7 +118,7 @@ public class ChatService {
 
     private static MesajDto dto(Mesaj m) {
         Utilizator a = m.getAutor();
-        return new MesajDto(m.getId(), new UtilizatorDto(a.getId(), a.getNume(), a.getEmail()),
+        return new MesajDto(m.getId(), m.getConversatie().getId(), new UtilizatorDto(a.getId(), a.getNume(), a.getEmail()),
                 m.getContinut(), m.getTrimisLa());
     }
 }

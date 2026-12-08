@@ -22,7 +22,7 @@ public class ChatController {
 
     public record UtilizatorDto(Long id, String nume, String email) { }
     public record ConversatieDto(Long id, String nume, List<UtilizatorDto> membri, LocalDateTime creatLa) { }
-    public record MesajDto(Long id, UtilizatorDto autor, String continut, LocalDateTime trimisLa) { }
+    public record MesajDto(Long id, Long conversatieId, UtilizatorDto autor, String continut, LocalDateTime trimisLa) { }
 
     public record ConversatieNoua(@Size(max = 100) String nume,
                                   @NotEmpty @Size(max = 50) List<@NotBlank @Email String> membri) { }

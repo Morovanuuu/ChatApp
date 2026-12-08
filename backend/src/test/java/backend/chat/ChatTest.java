@@ -1,15 +1,19 @@
 package backend.chat;
 
+import backend.chat.Notificari.Notificare;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -18,10 +22,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class ChatTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    ApplicationEvents evenimente; // cu rollback nu se ajunge la WebSocket, dar vedem ce s-ar trimite
 
     private String token(String email, String parola) throws Exception {
         String body = mvc.perform(post("/api/auth/login")
@@ -62,7 +70,14 @@ class ChatTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].continut").value("Salut, Mihai!"))
-                .andExpect(jsonPath("$[1].autor.nume").value("Mihai Ionescu"));
+                .andExpect(jsonPath("$[1].autor.nume").value("Mihai Ionescu"))
+                .andExpect(jsonPath("$[1].conversatieId").value(id));
+
+        // fiecare mesaj ajunge la ambii membri
+        assertThat(evenimente.stream(Notificare.class).filter(n -> n.coada().equals("/queue/mesaje")))
+                .hasSize(2)
+                .allSatisfy(n -> assertThat(n.destinatari())
+                        .containsExactlyInAnyOrder("ana@chatapp.ro", "mihai@chatapp.ro"));
 
         mvc.perform(get("/api/conversatii").header("Authorization", mihai))
                 .andExpect(status().isOk())

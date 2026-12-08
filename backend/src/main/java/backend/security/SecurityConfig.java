@@ -43,6 +43,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // handshake-ul WebSocket nu poate avea header Authorization; tokenul se verifica la STOMP CONNECT
+                        .requestMatchers("/ws").permitAll()
                         // shortcut: Swagger e public (arata doar structura API-ului, nu date); in productie se dezactiveaza din springdoc.*.enabled
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())

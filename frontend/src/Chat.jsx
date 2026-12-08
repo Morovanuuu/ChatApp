@@ -1,8 +1,9 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Client } from '@stomp/stompjs'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import './Chat.css'
 
-// shortcut: mesajele noi apar prin polling la 3 s; cand vine WebSocket-ul, polling-ul dispare
-const INTERVAL_MS = 3000
+// Prin proxy-ul Vite: acelasi host ca pagina
+const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
 
 function initiale(nume) {
   const p = nume.trim().split(/\s+/)
@@ -35,8 +36,12 @@ export default function Chat({ token, eu, onIesire }) {
   const [mesaje, setMesaje] = useState(null)
   const [nou, setNou] = useState(false)
   const [text, setText] = useState('')
-  const [seTrimite, setSeTrimite] = useState(false)
   const [eroare, setEroare] = useState(null)
+  const [deconectat, setDeconectat] = useState(false)
+  const [versiune, setVersiune] = useState(0) // creste la fiecare (re)conectare: reincarcam ce s-a pierdut
+  const selRef = useRef(selId)
+  const clientRef = useRef(null) // clientul STOMP, pentru trimitere
+  useEffect(() => { selRef.current = selId }, [selId])
 
   // GET fara body, POST cu body JSON; erorile vin ca ProblemDetail
   const api = useCallback(async (cale, body) => {
@@ -60,7 +65,7 @@ export default function Chat({ token, eu, onIesire }) {
     return date
   }, [token, onIesire])
 
-  // Lista de conversatii si mesajele celei deschise, acum si apoi la fiecare INTERVAL_MS
+  // Lista de conversatii si mesajele celei deschise; noutatile vin apoi pe WebSocket
   useEffect(() => {
     let anulat = false
     async function incarca() {
@@ -81,12 +86,41 @@ export default function Chat({ token, eu, onIesire }) {
       }
     }
     incarca()
-    const t = setInterval(incarca, INTERVAL_MS)
+    return () => { anulat = true }
+  }, [api, selId, versiune])
+
+  // Serverul impinge mesajele si conversatiile noi doar catre membrii lor; prin aceeasi conexiune trimitem mesaje
+  useEffect(() => {
+    const client = new Client({
+      brokerURL: WS_URL,
+      connectHeaders: { Authorization: `Bearer ${token}` },
+      reconnectDelay: 3000,
+      onConnect: () => {
+        setDeconectat(false)
+        setVersiune((v) => v + 1)
+        client.subscribe('/user/queue/mesaje', (f) => {
+          const m = JSON.parse(f.body)
+          if (m.conversatieId !== selRef.current) return
+          setMesaje((prev) => (prev ?? []).some((x) => x.id === m.id) ? prev : [...(prev ?? []), m])
+        })
+        client.subscribe('/user/queue/conversatii', (f) => {
+          const c = JSON.parse(f.body)
+          setConversatii((prev) => [c, ...(prev ?? []).filter((x) => x.id !== c.id)])
+        })
+        // erorile de la @MessageExceptionHandler vin doar acestui utilizator (@SendToUser)
+        client.subscribe('/user/queue/erori', (f) => setEroare(JSON.parse(f.body).mesaj))
+      },
+      onWebSocketClose: () => setDeconectat(true),
+      // serverul refuza doar tokenul (expirat sau invalid): inapoi la login, altfel s-ar reconecta la infinit
+      onStompError: onIesire,
+    })
+    client.activate()
+    clientRef.current = client
     return () => {
-      anulat = true
-      clearInterval(t)
+      clientRef.current = null
+      client.deactivate()
     }
-  }, [api, selId])
+  }, [token, onIesire])
 
   function alege(id) {
     if (id !== selId) {
@@ -101,20 +135,23 @@ export default function Chat({ token, eu, onIesire }) {
     alege(c.id)
   }
 
-  async function trimite(e) {
+  function trimite(e) {
     e.preventDefault()
     const continut = text.trim()
-    if (!continut || seTrimite) return
-    setSeTrimite(true)
-    try {
-      const m = await api(`/api/conversatii/${selId}/mesaje`, { continut })
-      setMesaje((prev) => (prev ?? []).some((x) => x.id === m.id) ? prev : [...(prev ?? []), m])
-      setText('')
-    } catch (err) {
-      setEroare(mesajEroare(err)) // textul ramane in camp, se poate retrimite
-    } finally {
-      setSeTrimite(false)
+    if (!continut) return
+    const client = clientRef.current
+    if (!client?.connected) {
+      setEroare('Nu există conexiune cu serverul. Încearcă din nou în câteva secunde.') // textul ramane in camp
+      return
     }
+    // Mesajul salvat vine inapoi pe /user/queue/mesaje, ca la ceilalti membri; o eroare, pe /user/queue/erori
+    client.publish({
+      destination: `/app/conversatii/${selId}/mesaje`,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ continut }),
+    })
+    setText('')
+    setEroare(null)
   }
 
   const activa = conversatii?.find((c) => c.id === selId)
@@ -136,6 +173,9 @@ export default function Chat({ token, eu, onIesire }) {
       </header>
 
       {eroare && <p className="eroare chat-eroare" role="alert">{eroare}</p>}
+      {deconectat && !eroare && (
+        <p className="eroare chat-eroare" role="status">Conexiunea s-a întrerupt. Se reconectează…</p>
+      )}
 
       <div className="chat-corp">
         <nav className="chat-lista" aria-label="Conversații">
@@ -210,7 +250,7 @@ export default function Chat({ token, eu, onIesire }) {
                 <label htmlFor="mesaj" className="sr-only">Mesaj</label>
                 <input id="mesaj" type="text" autoComplete="off" maxLength={2000} placeholder="Scrie un mesaj…"
                        value={text} onChange={(e) => setText(e.target.value)} />
-                <button type="submit" className="buton-principal" disabled={seTrimite}>
+                <button type="submit" className="buton-principal" disabled={deconectat}>
                   Trimite
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
                        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
