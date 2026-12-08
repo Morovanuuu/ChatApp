@@ -11,4 +11,8 @@ export default defineConfig({
       '/ws': { target: 'ws://localhost:8080', ws: true }, // STOMP (mesaje in timp real)
     },
   },
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.js',
+  },
 })
