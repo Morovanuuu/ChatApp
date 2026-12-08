@@ -163,6 +163,23 @@
   font-weight: 600;
 }
 
+/* punct verde: cineva din conversatie e online (fluxul SSE /api/prezenta) */
+.avatar.online {
+  position: relative;
+}
+
+.avatar.online::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--online);
+  border: 2px solid var(--bg);
+}
+
 .conv-text,
 .panou-titlu {
   display: flex;

@@ -1,6 +1,7 @@
 import { Client } from '@stomp/stompjs'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import './Chat.css'
+import { usePrezenta } from './prezenta'
 
 // Prin proxy-ul Vite: acelasi host ca pagina
 const WS_URL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
@@ -24,6 +25,9 @@ function ziua(iso) {
 
 const celalalt = (c, eu) => c.membri.find((m) => m.email !== eu.email)
 
+// privata: celalalt e online; grup: macar un alt membru
+const eOnline = (c, eu, online) => c.membri.some((m) => m.email !== eu.email && online.has(m.email))
+
 const titlu = (c, eu) => c.nume || celalalt(c, eu)?.nume || 'Conversație'
 
 function mesajEroare(err) {
@@ -41,6 +45,7 @@ export default function Chat({ token, eu, onIesire }) {
   const [versiune, setVersiune] = useState(0) // creste la fiecare (re)conectare: reincarcam ce s-a pierdut
   const selRef = useRef(selId)
   const clientRef = useRef(null) // clientul STOMP, pentru trimitere
+  const online = usePrezenta(token)
   useEffect(() => { selRef.current = selId }, [selId])
 
   // GET fara body, POST cu body JSON; erorile vin ca ProblemDetail
@@ -194,10 +199,13 @@ export default function Chat({ token, eu, onIesire }) {
             return (
               <button key={c.id} type="button" className="conv" onClick={() => alege(c.id)}
                       aria-current={c.id === selId && !nou ? 'true' : undefined}>
-                <span className="avatar" aria-hidden="true">{initiale(t)}</span>
+                <span className={eOnline(c, eu, online) ? 'avatar online' : 'avatar'} aria-hidden="true">{initiale(t)}</span>
                 <span className="conv-text">
                   <span className="conv-titlu">{t}</span>
-                  <span className="conv-sub">{c.nume ? `${c.membri.length} membri` : 'Conversație privată'}</span>
+                  <span className="conv-sub">
+                    {c.nume ? `${c.membri.length} membri` : 'Conversație privată'}
+                    {eOnline(c, eu, online) && ' · online'}
+                  </span>
                 </span>
               </button>
             )
@@ -214,11 +222,15 @@ export default function Chat({ token, eu, onIesire }) {
           {!nou && activa && (
             <>
               <div className="panou-antet">
-                <span className="avatar" aria-hidden="true">{initiale(titlu(activa, eu))}</span>
+                <span className={eOnline(activa, eu, online) ? 'avatar online' : 'avatar'} aria-hidden="true">
+                  {initiale(titlu(activa, eu))}
+                </span>
                 <div className="panou-titlu">
                   <h2>{titlu(activa, eu)}</h2>
                   <div className="panou-detalii">
-                    {activa.nume ? activa.membri.map((m) => m.nume).join(', ') : celalalt(activa, eu)?.email}
+                    {activa.nume
+                      ? activa.membri.map((m) => m.nume + (m.email !== eu.email && online.has(m.email) ? ' (online)' : '')).join(', ')
+                      : celalalt(activa, eu)?.email + (eOnline(activa, eu, online) ? ' · online' : '')}
                   </div>
                 </div>
               </div>

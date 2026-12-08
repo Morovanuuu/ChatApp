@@ -21,6 +21,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 
 import javax.crypto.SecretKey;
@@ -49,6 +51,7 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(rs -> rs
+                        .bearerTokenResolver(tokenDinHeaderSauFluxSse())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter))
                         .authenticationEntryPoint(erori)  // 401
                         .accessDeniedHandler(erori))      // 403
@@ -58,6 +61,18 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable()); // fara cookie-uri, deci fara CSRF
         return http.build();
+    }
+
+    /**
+     * Tokenul vine din header-ul Authorization; doar pentru fluxul SSE /api/prezenta si din ?access_token=,
+     * pentru ca EventSource nu poate trimite header-e.
+     */
+    // shortcut: tokenul din URL poate ajunge in jurnalele proxy-urilor; in productie, un bilet scurt doar pentru flux
+    private static BearerTokenResolver tokenDinHeaderSauFluxSse() {
+        DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
+        DefaultBearerTokenResolver headerSauUrl = new DefaultBearerTokenResolver();
+        headerSauUrl.setAllowUriQueryParameter(true);
+        return cerere -> ("/api/prezenta".equals(cerere.getRequestURI()) ? headerSauUrl : header).resolve(cerere);
     }
 
     @Bean
